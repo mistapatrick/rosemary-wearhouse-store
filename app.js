@@ -61,7 +61,7 @@ async function security(){
  const what=r=>r.tbl=="app"?r.op:`${String(r.op).toLowerCase()} ${r.tbl}`,chg=r=>Object.entries(r.changes||{}).map(([k,v])=>`${k}: ${v[0]??"—"} → ${v[1]??"—"}`).join("; ").slice(0,160);
  return`<h2>${sup()?"Security":"My account"}</h2>
 <div class="card"><h3>Change password</h3><form id="pw"><label>New password (at least 12 characters)<input name="p1" type="password" minlength="12" autocomplete="new-password" required></label><label>Repeat the new password<input name="p2" type="password" minlength="12" autocomplete="new-password" required></label><p class="err" id="pwm"></p><button class="b">Change password</button></form><p class="mut">Use a long phrase that you do not use anywhere else. Never share your password.</p></div>
-<div class="card"><h3>Two-step sign-in (authenticator app)</h3>${ok.length?`<p>✓ Turned on. A 6-digit code is asked for at every sign-in.</p><button class="b o" id="mfa-off" data-f="${esc(ok[0].id)}">Turn off</button>`:`<p class="mut">Adds a 6-digit code from an app such as Google Authenticator or Microsoft Authenticator when you sign in. Strongly recommended for the owner and admin.</p><button class="b s" id="mfa-on">Set up</button><div id="mfa-box"></div>`}</div>
+${MFA_ROLES.includes(me.role)||ok.length?`<div class="card"><h3>Google Authenticator (two-step sign-in)</h3>${ok.length?`<p>✓ Turned on. A 6-digit code from the app is asked for at every sign-in.</p>${MFA_ROLES.includes(me.role)?`<p class="mut">This is required for your role. Changing phone? Press the button, then scan the new code.</p><button class="b o" id="mfa-new">Set up on a new phone</button>`:`<button class="b o" id="mfa-off" data-f="${esc(ok[0].id)}">Turn off</button>`}`:`<p class="mut">Not set up.</p><button class="b s" id="mfa-on">Set up</button><div id="mfa-box"></div>`}</div>`:""}
 ${lg?`<div class="card tw"><h3>Activity log (last 100 events)</h3><table><tr><th>When</th><th>Who</th><th>What</th><th>Record</th><th>Changes</th></tr>${lg.map(r=>`<tr><td>${esc(new Date(r.at).toLocaleString("en-GB",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}))}</td><td>${esc(r.actor_name||"system")} <span class="mut">${esc(r.actor_role||"")}</span></td><td>${esc(what(r))}</td><td>${esc(r.ref||"")}</td><td class="mut">${esc(chg(r))}</td></tr>`).join("")||'<tr><td colspan="5" class="mut">Nothing recorded yet.</td></tr>'}</table><p class="mut">Prices, discounts, stock confirmations, roles, rates, batches and settings are recorded automatically. Nobody can edit or delete this log from the app. Review it weekly.</p></div>`:""}`}
 async function dataPage(){
  const {data}=await sb.from("settings").select("*").in("key",["last_backup","backup_days"]);const m=Object.fromEntries((data||[]).map(x=>[x.key,x.value])),last=m.last_backup?new Date(m.last_backup):null,days=+m.backup_days||14;
@@ -129,11 +129,11 @@ async function parseImport(file){const out=$("#imp-out");out.innerHTML='<p class
   const bn=src=="us"?(String(g("batchname")).trim()||`Imported ${ship.getUTCFullYear()}-${String(ship.getUTCMonth()+1).padStart(2,"0")}`):null;
   const o={ref,name,category:c,gender:ge,colour:co,brand:String(g("brand")).trim()||null,size:String(g("size")).trim()||null,condition:String(g("condition")).trim()||null,qty,source:src,price_ngn:pn,price_usd:pu,fx:rate,cost_usd:cu,other_usd:ou,other_ng:cn,landed_ngn:landed,sourced_at:bought.toISOString(),received_at:recv.toISOString(),ship_date:src=="us"?ship.toISOString().slice(0,10):null,batch_name:bn,stock:qty,status:"in_stock",_n:n,_ship:ship.getTime(),_bought:bought.getTime()};
   if(landed==null)o._nocost=true;byRef[ref]=o;items.push(o)}
- const sales=[],groups={},sws=wb.getWorksheet("Sales"),extra=new Set();
+ const sales=[],groups={},kc={},sws=wb.getWorksheet("Sales"),extra=new Set();
  if(sws)for(const{n,g}of rowsOf(sws,["datesold","ref","qty","pricengneach"])){const ref=String(g("ref")).trim(),d=dateOf(g("datesold")),q=numOf(g("qty")),p=numOf(g("pricengneach")),rate=numOf(g("exchangerate"));
   if(!ref)E("Sales",n,"Ref is empty");if(!d)E("Sales",n,"Date Sold is missing or not a valid date");if(!(q>=1)||!Number.isInteger(q))E("Sales",n,"Qty must be a whole number of at least 1");if(p==null||Number.isNaN(p)||p<0)E("Sales",n,"Price NGN each is missing or not a number");
   if(!ref||!d||!(q>=1)||p==null||Number.isNaN(p))continue;if(!byRef[ref])extra.add(ref);else byRef[ref]._sold=(byRef[ref]._sold||0)+q;
-  const rc=String(g("receipt")).trim(),key=rc?"r:"+rc:`row:${n}:${ref}:${d.toISOString().slice(0,10)}`;
+  const rc=String(g("receipt")).trim(),base=`c:${ref}:${d.toISOString().slice(0,10)}:${q}:${p}:${String(g("payment")).trim()}:${String(g("customer")).trim()}`,key=rc?"r:"+rc:base+":"+(kc[base]=(kc[base]||0)+1);
   let s=groups[key];if(!s){s=groups[key]={key,receipt:rc||null,sold_at:d.toISOString(),payment:String(g("payment")).trim()||null,customer:String(g("customer")).trim()||null,cashier:String(g("cashier")).trim()||null,fx:rate||byRef[ref]?.fx||null,lines:[],_d:d.getTime()};sales.push(s)}s.lines.push({ref,qty:q,price:p})}
  if(extra.size){const known=new Set(),arr=[...extra];for(let i=0;i<arr.length;i+=150){const {data}=await sb.from("items").select("import_ref").in("import_ref",arr.slice(i,i+150));(data||[]).forEach(x=>known.add(x.import_ref))}arr.filter(r=>!known.has(r)).forEach(r=>errs.push(`Sales sheet: Ref "${r}" does not match any item in the Items sheet or earlier imports`))}
  let nocost=0;for(const o of items){if(o._sold>o.qty)errs.push(`Items sheet, row ${o._n}: ${o._sold} pieces are recorded as sold but only ${o.qty} were bought (Ref ${o.ref})`);o.stock=Math.max(0,o.qty-(o._sold||0));o.status=o.stock==0?"sold_out":"in_stock";if(o._nocost)nocost++}
@@ -189,6 +189,7 @@ async function boot(){
  const {data:aal}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();if(aal&&aal.nextLevel==="aal2"&&aal.currentLevel!=="aal2")return mfaView();
  const {data}=await sb.from("profiles").select("*").eq("id",session.user.id).single();
  if(!data||!data.active){app.innerHTML=`<div class="card login"><p class="err">This account has no access. Ask the admin.</p></div>`;$("#out").classList.remove("hide");return}
+ if(MFA_ROLES.includes(data.role)){const {data:fs}=await sb.auth.mfa.listFactors();if(!((fs&&fs.totp)||[]).some(x=>x.status==="verified"))return enrolView()}
  me=data;localStorage.setItem(LA,String(Date.now()));lastTouch=Date.now();$("#wa").href="https://wa.me/2349053903530?text="+encodeURIComponent(`Hello Business Labs, feedback on the Rosemary's Wear House app from ${me.name||me.email} (${me.role}): `);$("#who").textContent=`${me.name||me.email} · ${me.role}`;$("#out").classList.remove("hide");
   if(!sup())cur="NGN";await Promise.all([loadCodes(),loadFx(),loadBk()]);chrome();if(!sessionStorage.getItem("rw_si")){sessionStorage.setItem("rw_si","1");Promise.resolve(sb.rpc("log_event",{ev:"signin",note:""})).catch(()=>{})}tab=sup()?"dash":"recv";nav();show();if(sup()){refreshFx();setInterval(refreshFx,3*36e5)}}
 function loginView(){$("#nav").innerHTML="";$("#out").classList.add("hide");
@@ -197,6 +198,14 @@ function loginView(){$("#nav").innerHTML="";$("#out").classList.add("hide");
   const f=new FormData(e.target);const {error}=await sb.auth.signInWithPassword({email:String(f.get("e")).trim(),password:f.get("p")});
   if(error){if(++fails>=5){lockUntil=Date.now()+30000;fails=0}$("#le").className="err";$("#le").textContent="Wrong email or password."}else{fails=0;boot()}}}
 let fails=0,lockUntil=0;
+const MFA_ROLES=["owner","admin"]; // roles that MUST use Google Authenticator. Staff use an individual password only. Set to [] to relax.
+async function enrolView(){$("#nav").innerHTML="";$("#out").classList.remove("hide");
+ app.innerHTML='<div class="card login" id="en"><h2>Set up Google Authenticator</h2><p class="mut">Extra protection is required for owner and administrator accounts.</p><ol class="mut" style="padding-left:18px"><li>On your phone, install <b>Google Authenticator</b> (free) from the Play Store or App Store.</li><li>Open it, tap <b>+</b>, then <b>Scan a QR code</b>.</li><li>Point the camera at the code below.</li><li>Type the 6-digit number the app shows, then press Verify.</li></ol><div id="enq"><p class="mut">Preparing…</p></div></div>';
+ try{const {data:fs}=await sb.auth.mfa.listFactors();for(const f of (fs&&fs.all)||[]){if(f.status!=="verified")await sb.auth.mfa.unenroll({factorId:f.id})}
+  const {data,error}=await sb.auth.mfa.enroll({factorType:"totp",friendlyName:"Authenticator "+Date.now()});if(error)throw error;
+  $("#enq").innerHTML=`<img src="${esc(data.totp.qr_code)}" alt="QR code" width="200" height="200"><p class="mut">Cannot scan? Type this setup key into the app instead. Keep a copy somewhere safe: it lets you set up a new phone.</p><p class="sku" style="word-break:break-all">${esc(data.totp.secret)}</p><form id="enf"><label>6-digit code<input name="c" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label><p class="err" id="ene"></p><button class="b w">Verify and continue</button></form>`;
+  $("#enf").onsubmit=async e=>{e.preventDefault();const {error:e2}=await sb.auth.mfa.challengeAndVerify({factorId:data.id,code:String(new FormData(e.target).get("c")).trim()});if(e2){$("#ene").textContent="That code was not accepted. Wait for a new number in the app and try again.";return}boot()}
+ }catch(e){$("#enq").innerHTML=`<p class="err">${esc(e.message||e)}</p>`}}
 function mfaView(){$("#nav").innerHTML="";$("#out").classList.remove("hide");
  app.innerHTML='<form class="card login" id="mf"><h2>Two-step sign-in</h2><p class="mut">Enter the 6-digit code from your authenticator app.</p><label>Code<input name="c" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label><p class="err" id="mfe"></p><button class="b w">Verify</button></form>';
  $("#mf").onsubmit=async e=>{e.preventDefault();const {data:fs}=await sb.auth.mfa.listFactors();const f=((fs&&fs.totp)||[]).find(x=>x.status==="verified");if(!f){$("#mfe").textContent="No authenticator found. Ask the admin.";return}
@@ -243,7 +252,8 @@ const DAY=864e5;
 async function all(mk,ttl=30000){const k=mk.toString(),h=AC.get(k);if(h&&Date.now()-h.t<ttl)return h.v;let o=[],f=0;for(;;){const {data,error}=await mk().range(f,f+999);if(error)throw error;o=o.concat(data);if(data.length<1000)break;f+=1000}AC.set(k,{t:Date.now(),v:o});return o}
 async function cq(mk,ttl=30000){const k=mk.toString(),h=AC.get(k);if(h&&Date.now()-h.t<ttl)return h.v;const r=await mk();if(!r.error)AC.set(k,{t:Date.now(),v:r});return r}
 const bar=on=>{let b=$("#bar");if(!b){b=document.createElement("div");b.id="bar";document.body.appendChild(b)}b.className=on?"on":""};
-let seq=0,qt;
+let seq=0,qt,busy=false,saleReq=null;
+const guard=async fn=>{if(busy)return;busy=true;try{return await fn()}finally{busy=false}};
 const uc=l=>+(Array.isArray(l.sale_costs)?l.sale_costs[0]?.unit_cost:l.sale_costs?.unit_cost)||0;
 const sumBy=(rows,kf,vf)=>{const m={};rows.forEach(r=>{const k=kf(r)||"—";const a=m[k]??={k,rev:0,cost:0,units:0};a.rev+=r.rev;a.cost+=r.cost;a.units+=r.qty;if(vf)vf(a,r)});return Object.values(m)};
 const bars=(title,list,fmt=money)=>{const mx=Math.max(1,...list.map(x=>x[1]));return`<div class="card"><h3>${title}</h3>${list.map(([l,v,s])=>`<div style="margin:7px 0"><div class="row sp mut"><span>${esc(l)}</span><span>${fmt(v)}${s?" · "+esc(s):""}</span></div><div style="background:var(--line);border-radius:6px;height:10px"><div style="width:${Math.max(2,v/mx*100)}%;background:var(--rose);height:10px;border-radius:6px"></div></div></div>`).join("")||'<p class="mut">No data yet.</p>'}</div>`};
@@ -330,24 +340,22 @@ function renderResults(){const v=$("#ps").value.toLowerCase().trim();
 function wire(){
  A("[data-open]",b=>b.onclick=()=>{openB=b.dataset.open;show()});
  const bk=$("#bk");if(bk)bk.onclick=()=>{openB=null;show()};
- const nb=$("#nb");if(nb)nb.onsubmit=async e=>{e.preventDefault();const f=new FormData(nb);const {data,error}=await sb.from("batches").insert({name:f.get("name"),ship_date:f.get("d"),fx:FX}).select().single();if(error)return fail(error);openB=data.id;show()};
+ const nb=$("#nb");if(nb)nb.onsubmit=e=>{e.preventDefault();guard(async()=>{const f=new FormData(nb);const {data,error}=await sb.from("batches").insert({name:f.get("name"),ship_date:f.get("d"),fx:FX}).select().single();if(error)return fail(error.code==="23505"?new Error("A batch with that name and ship date already exists."):error);openB=data.id;show()})};
  const bs=$("#bs");if(bs)bs.onsubmit=async e=>{e.preventDefault();const f=new FormData(bs),o={};["fx","hold_pct","pct","round_to"].forEach(k=>o[k]=num(f.get(k)));o.ship_cost_ngn=cur=="USD"?num(f.get("ship_cost_ngn"))*o.fx:num(f.get("ship_cost_ngn"));o.split=f.get("split");o.mode=f.get("mode");
   const {error}=await sb.from("batches").update(o).eq("id",openB);if(error)return fail(error);show()};
- const sh=$("#shipb");if(sh)sh.onclick=async()=>{if(!confirm("Mark this batch as shipped? Costs will lock."))return;const {error}=await sb.rpc("ship_batch",{b:openB});if(error)return fail(error);show()};
- const af=$("#af");if(af)af.onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(af));
-  const row={name:f.name.trim(),category:f.category,gender:f.gender,colour:f.colour,brand:f.brand.trim(),size:f.size.trim(),condition:f.condition,qty:+f.qty};
-  if(sup()){row.batch_id=f.batch;row.price_usd=f.price?num(f.price):null}else Object.assign(row,{source:"local",status:"in_stock",stock:+f.qty,qty_received:+f.qty,received_at:new Date().toISOString(),received_by:me.id,price_ngn:num(f.price)});
-  const {data,error}=await sb.from("items").insert(row).select().single();if(error)return fail(error);
-  const c=sup()?{cost_usd:num(f.cost),other_usd:num(f.other),entry_cur:"USD",entry_amt:num(f.cost)}:{other_ng:num(f.ngn),landed_ngn:num(f.ngn),entry_cur:"NGN",entry_amt:num(f.ngn)};
-  const r2=await sb.from("item_costs").insert({item_id:data.id,...c});if(r2.error)return fail(r2.error);
-  await show();app.insertAdjacentHTML("afterbegin",`<div class="card">✓ Saved <span class="sku">${esc(data.sku)}</span></div>`)};
+ const sh=$("#shipb");if(sh)sh.onclick=()=>guard(async()=>{if(!confirm("Mark this batch as shipped? Costs will lock."))return;const {error}=await sb.rpc("ship_batch",{b:openB});if(error)return fail(error);show()});
+ const af=$("#af");if(af)af.onsubmit=e=>{e.preventDefault();guard(async()=>{const f=Object.fromEntries(new FormData(af));if(!af._rid)af._rid=crypto.randomUUID();
+  const p={request_id:af._rid,name:f.name.trim(),category:f.category,gender:f.gender,colour:f.colour,brand:f.brand.trim(),size:f.size.trim(),condition:f.condition,qty:+f.qty};
+  if(sup())Object.assign(p,{batch_id:f.batch,price_usd:f.price?num(f.price):null,cost_usd:num(f.cost),other_usd:num(f.other)});else Object.assign(p,{price_ngn:num(f.price),other_ng:num(f.ngn)});
+  const {data,error}=await sb.rpc("add_item",{p});if(error)return fail(error);
+  await show();app.insertAdjacentHTML("afterbegin",`<div class="card">✓ ${data.duplicate?"Already saved":"Saved"} <span class="sku">${esc(data.sku)}</span></div>`)})};
  A("[data-disc]",b=>b.onclick=async()=>{const d=b.dataset,v=prompt(`Discount % for ${d.n} (0 removes it, max 90). Now: ${d.d}%`,+d.d>0?d.d:"15");if(v===null)return;const p=num(v);if(p>90)return alert("Maximum is 90%.");
   const np=Math.round(d.p*(1-p/100));if(p>0&&+d.l>0&&np<+d.l&&!confirm(`At ${ngn(np)} this sells below its cost of ${ngn(d.l)}. Continue?`))return;
   const note=p>0?(prompt("Reason (shown in reports)","Aged stock")||""):"";const {error}=await sb.rpc("set_discount",{i:d.disc,pct:p,note});if(error)return fail(error);show()});
  const rf=$("#rf");if(rf)rf.onsubmit=async e=>{e.preventDefault();const f=new FormData(rf);const {error}=await sb.from("settings").upsert([{key:"fx_mode",value:f.get("mode")},{key:"fx_manual",value:String(num(f.get("manual"))||1500)},{key:"fx_buffer",value:String(+f.get("buffer")||0)}]);if(error)return fail(error);await loadFx();chrome();show()};
  const fn=$("#fxnow");if(fn)fn.onclick=async()=>{fn.disabled=true;await refreshFx(true);show()};
  const qi=$("#q");if(qi)qi.oninput=()=>{clearTimeout(qt);qt=setTimeout(()=>{q=qi.value;const p=qi.selectionStart;show().then(()=>{const n=$("#q");if(n){n.focus();n.setSelectionRange(p,p)}})},200)};
- A("[data-rc]",b=>b.onclick=async()=>{const {error}=await sb.rpc("confirm_receipt",{i:b.dataset.rc,got:parseInt($("#r"+b.dataset.rc).value)||0});if(error)return fail(error);show()});
+ A("[data-rc]",b=>b.onclick=()=>guard(async()=>{const {error}=await sb.rpc("confirm_receipt",{i:b.dataset.rc,got:parseInt($("#r"+b.dataset.rc).value)||0});if(error)return fail(error);show()}));
  const ps=$("#ps");if(ps){ps.oninput=renderResults;renderResults()}
  app.onclick=e=>{const d=e.target.dataset;if(d.add){const i=window._st.find(x=>x.id==d.add),l=cart.find(x=>x.item_id==i.id);if(l)l.qty=Math.min(l.max,l.qty+1);else{if(!sup()&&!i.price_ngn)return alert("Price not set yet. Ask the owner.");const e0=eff(i);cart.push({item_id:i.id,sku:i.sku,name:i.name,qty:1,max:i.stock,price:e0,min:e0,list:+i.price_ngn||0})}show()}
   if(d.cx){cart.splice(+d.cx,1);show()}};
@@ -355,7 +363,8 @@ function wire(){
  A("[data-cp]",i=>i.onchange=()=>{const l=cart[+i.dataset.cp],v=num(i.value);if(!sup()&&v<l.min){alert("Staff cannot sell below the authorised price of "+ngn(l.min));l.price=l.min}else l.price=v;show()});
  const pe=$("#per");if(pe)pe.onchange=()=>{per=+pe.value;show()};
  const co=$("#co");if(co)co.onclick=async()=>{co.disabled=true;const cust=$("#cu").value.trim(),pay=$("#pm").value,ls=cart.slice();
-  const {data,error}=await sb.rpc("sell",{cust,pay,lines:ls.map(l=>({item_id:l.item_id,qty:l.qty,price:l.price}))});if(error){co.disabled=false;return fail(error)}cart=[];
+  const sig=JSON.stringify([cust,pay,ls.map(l=>[l.item_id,l.qty,l.price])]);if(!saleReq||saleReq.sig!==sig)saleReq={sig,id:crypto.randomUUID()};
+  const {data,error}=await sb.rpc("sell",{cust,pay,lines:ls.map(l=>({item_id:l.item_id,qty:l.qty,price:l.price})),req:saleReq.id});if(error){co.disabled=false;return fail(error)}saleReq=null;cart=[];
   const r={no:data,at:new Date().toISOString(),cashier:me.name||me.email,customer:cust,pay,lines:ls.map(l=>({sku:l.sku,name:l.name,qty:l.qty,price:l.price,list:l.list})),total:ls.reduce((a,l)=>a+l.qty*l.price,0)};
   showReceipt(r);if(localStorage.getItem("rw_ap")=="1")printRcpt(r)};
  const ap=$("#ap");if(ap)ap.onchange=()=>localStorage.setItem("rw_ap",ap.checked?"1":"0");
@@ -367,6 +376,7 @@ function wire(){
  const mo=$("#mfa-on");if(mo)mo.onclick=async()=>{const {data,error}=await sb.auth.mfa.enroll({factorType:"totp",friendlyName:"Authenticator "+Date.now()});if(error)return fail(error);
   $("#mfa-box").innerHTML=`<p class="mut">Scan this code with your authenticator app, or type the key by hand.</p><img src="${esc(data.totp.qr_code)}" alt="QR code" width="180" height="180"><p class="sku">${esc(data.totp.secret)}</p><label>6-digit code<input id="mfa-c" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label><button class="b" id="mfa-v">Confirm</button>`;
   $("#mfa-v").onclick=async()=>{const {error:e2}=await sb.auth.mfa.challengeAndVerify({factorId:data.id,code:$("#mfa-c").value.trim()});if(e2)return fail(e2);alert("Two-step sign-in is now on.");show()}};
+ const mn=$("#mfa-new");if(mn)mn.onclick=async()=>{if(!confirm("Replace your authenticator? You will be asked to scan a new code now."))return;const {data:fs}=await sb.auth.mfa.listFactors();for(const f of (fs&&fs.totp)||[]){const {error}=await sb.auth.mfa.unenroll({factorId:f.id});if(error)return fail(error)}boot()};
  const mf=$("#mfa-off");if(mf)mf.onclick=async()=>{if(!confirm("Turn off two-step sign-in?"))return;const {error}=await sb.auth.mfa.unenroll({factorId:mf.dataset.f});if(error)return fail(error);show()};
  const bg=$("#bk-go");if(bg)bg.onclick=doExport;
  const bd=$("#bk-d");if(bd)bd.onchange=async()=>{const {error}=await sb.from("settings").upsert({key:"backup_days",value:bd.value});if(error)return fail(error);await loadBk()};

@@ -194,3 +194,26 @@ Tick each box as you go. If a step does not look like what is described, stop an
 2. **Files:** copy `app.js`, `styles.css` and `index.html` (keep `config.js`, `store.js`, `diag.js`). Test, then `git add . && git commit -m "v2.6 speed" && git push`.
 3. **What changed in the app:** lists are cached for 30 seconds (any save clears the cache), the search box waits until you stop typing, the POS no longer reloads the stock list on every tap, start-up loads its data in parallel, and a thin progress bar shows while a page is loading.
 4. **The biggest remaining factor is distance to the database.** In Supabase: Project Settings → General (or Infrastructure) shows the project's region. If it is in the US or Asia, create a new project in a European region and move the data (export from the Data tab, run the SQL files `01`–`08` in the new project, import, and update `config.js`). Compare before deciding: DevTools → Network, click a request to supabase.co and look at *Waiting for server response*. Consistently over about 300 ms means distance is the problem.
+
+---
+## Part 15 — Version 2.7: security hardening
+1. **Database:** SQL Editor -> run `supabase/09_security.sql` once (after `08`). Do NOT run `10_require_mfa.sql` yet.
+2. **Files:** copy `app.js`, `index.html`, `vercel.json` and `.gitignore` into your project (keep `config.js`, `store.js`, `styles.css`, `diag.js`). Add the `SECURITY.md` and `tools/` folder. Test locally, then `git add . && git commit -m "v2.7 security" && git push`.
+3. **New people:** from now on a new login is inactive. After creating it in Supabase, the admin ticks **Active** in the Users tab and sets the role.
+4. **Everyone:** open **Security** (owner/admin, under *More*) or **Account** (staff) and change your password to a 12+ character phrase.
+5. **Owner and admin (required):** the next sign-in shows *Set up Google Authenticator*. Follow the screen, then sign out and in with a code. After both have done this, run `10_require_mfa.sql`. Sales staff use an individual password only.
+6. **Owner:** read the *Activity log* in the Security tab every week.
+7. Work through the checklist in `SECURITY.md` (Supabase settings, GitHub and Vercel account protection, optional self-hosting of libraries).
+8. Correction to Part 13: signing out ends that device's session on Supabase as well. The short-lived access token still works until it expires, which is why a shorter JWT expiry is recommended.
+
+---
+## Part 16 — Version 2.9: idempotency (repeat-safe saves and scripts)
+1. **Database:** SQL Editor -> run `supabase/11_idempotency.sql` once (after `10`). It is safe to run again. If it prints a notice about two batches sharing a name and date, rename one batch and run the file again.
+2. **Files:** copy `app.js` and `index.html` (keep `config.js`, `store.js`, `styles.css`, `diag.js`), then `git add . && git commit -m "v2.9 idempotency" && git push`.
+3. **What is now repeat-safe**
+   - **Sales:** a double tap or a retry after a lost connection records ONE sale and returns the same receipt number.
+   - **New items:** saved together with their costs in one step; a repeated save returns the same SKU ("Already saved").
+   - **Ship batch / discount / confirm receipt:** doing it twice changes nothing the second time.
+   - **Batches:** two cannot share the same name and ship date.
+   - **Excel import of old sales:** records are recognised by their contents, not their row number, so re-importing a file you edited does not duplicate them.
+   - **SQL scripts 01 to 11:** all can be run again without errors. If you re-run `04` or `06` after `11`, run `11` once more afterwards.
