@@ -41,3 +41,6 @@ nav span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowra
 .idle-box{position:relative;background:var(--cream);border-radius:16px;padding:22px;max-width:360px;width:100%;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.4)}.idle-box h3{font-size:18px;color:var(--ink);text-transform:none;letter-spacing:0}.idle-box b{font-size:20px;color:var(--rose)}
 #bar{position:fixed;top:0;left:0;height:3px;width:100%;opacity:0;background:linear-gradient(90deg,#feda75,#d62976,#962fbf);z-index:60;transition:width .15s,opacity .4s}
 #bar.on{width:85%;opacity:1;transition:width 8s cubic-bezier(.1,.8,.2,1)}
+.was{text-decoration:line-through;opacity:.65;font-weight:400}.now{color:var(--rose)}.b .now{color:inherit}
+.deals{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}.deal{background:var(--cream);border:1px solid var(--line);border-radius:14px;padding:14px}.dp{font-size:22px;margin:6px 0}
+.rcpt s{opacity:1}

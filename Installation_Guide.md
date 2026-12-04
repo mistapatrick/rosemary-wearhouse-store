@@ -217,3 +217,11 @@ Tick each box as you go. If a step does not look like what is described, stop an
    - **Batches:** two cannot share the same name and ship date.
    - **Excel import of old sales:** records are recognised by their contents, not their row number, so re-importing a file you edited does not duplicate them.
    - **SQL scripts 01 to 11:** all can be run again without errors. If you re-run `04` or `06` after `11`, run `11` once more afterwards.
+
+---
+## Part 17 — Version 3.0: discount display, On sale page, deleting transactions
+1. **Database:** SQL Editor -> run `supabase/12_delete_sales.sql` once (after `11`). It is safe to run again.
+2. **Files:** copy `app.js`, `styles.css` and `index.html` (keep `config.js`, `store.js`, `diag.js`, `vercel.json`), then `git add . && git commit -m "v3.0" && git push`.
+3. **Discounted prices:** wherever a discounted item appears (Items, Stock, POS, On sale, receipts) the old price is shown with a line through it, next to the new price and the percentage off.
+4. **On sale window:** everyone (owner, developer and staff) has an **On sale** button. Staff see the items, old and new price, and how many are in stock. Owner and developer also see the reason and a *Change or remove* button.
+5. **Delete transactions (owner and developer only):** More -> **Transactions**. Tick the sales (for example the test sales), keep *Return the items to stock* ticked, type a reason, and press **Delete selected**. A confirmation shows how many sales and how much money. Every deletion is kept in the Activity log (receipt, cashier, total, items, who deleted it and why). Deleted receipt numbers are not reused.
